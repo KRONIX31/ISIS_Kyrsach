@@ -144,7 +144,7 @@ onBeforeUnmount(() => {
     <div class="panel-header">
       <h2>{{ title }}</h2>
     </div>
-    <div ref="chartEl" class="chart" :class="{ 'chart-hidden': !items.length }"></div>
+    <div v-if="items.length" ref="chartEl" class="chart" :class="{ 'chart-hidden': !items.length }"></div>
     <div v-else class="empty-state">Нет данных для отображения</div>
   </section>
 </template>

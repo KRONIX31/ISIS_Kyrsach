@@ -16,7 +16,7 @@ PostgreSQL выбрана как надежная реляционная СУБ�
 
 ## Миграции: Liquibase
 
-Liquibase применен для версионирования схемы БД. Changelog хранится в формате Liquibase formatted SQL, поэтому миграции читаются как обычный SQL-код и при этом остаются управляемыми Liquibase. Автор changeset указан как `KRONIX`.
+Liquibase применен для версионирования схемы БД. Changelog хранится в формате Liquibase formatted SQL, поэтому миграции читаются как обычный SQL-код и при этом остаются управляемыми Liquibase.
 
 ## Безопасность: Spring Security
 
@@ -24,7 +24,7 @@ Spring Security добавлен для защиты REST API. В текущей
 
 ## Дополнительные технологии
 
-- Docker Compose - воспроизводимый запуск PostgreSQL, backend и frontend.
+- Docker - воспроизводимый запуск PostgreSQL, backend и frontend.
 - Lombok - генерация boilerplate-кода на этапе компиляции.
 - Jakarta Bean Validation - проверка корректности ручного ввода и импортируемых данных.
 - Apache Commons CSV - надежный разбор CSV-файлов вместо ручного парсинга строк.
