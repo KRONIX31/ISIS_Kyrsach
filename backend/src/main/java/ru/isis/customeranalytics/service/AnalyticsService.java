@@ -57,7 +57,7 @@ public class AnalyticsService {
             frequencies(customers, Customer::getRegion),
             frequencies(customers, this::ageGroup),
             frequencies(customers, this::ordersGroup),
-            frequencies(customers, customer -> customer.getRegistrationDate().format(MONTH_FORMAT))
+            frequenciesByLabel(customers, customer -> customer.getRegistrationDate().format(MONTH_FORMAT))
         );
     }
 
@@ -69,6 +69,17 @@ public class AnalyticsService {
             .stream()
             .map(entry -> new FrequencyItem(entry.getKey(), entry.getValue(), percent(entry.getValue(), total)))
             .sorted(Comparator.comparingLong(FrequencyItem::getCount).reversed().thenComparing(FrequencyItem::getLabel))
+            .toList();
+    }
+
+    public List<FrequencyItem> frequenciesByLabel(List<Customer> customers, Function<Customer, String> classifier) {
+        long total = customers.size();
+        return customers.stream()
+            .collect(Collectors.groupingBy(classifier, Collectors.counting()))
+            .entrySet()
+            .stream()
+            .map(entry -> new FrequencyItem(entry.getKey(), entry.getValue(), percent(entry.getValue(), total)))
+            .sorted(Comparator.comparing(FrequencyItem::getLabel))
             .toList();
     }
 

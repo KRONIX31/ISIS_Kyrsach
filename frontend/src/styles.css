@@ -155,6 +155,12 @@ h2 {
   gap: 16px;
 }
 
+.sidebar {
+  position: sticky;
+  top: 16px;
+  align-self: start;
+}
+
 .panel {
   padding: 16px;
 }
@@ -250,6 +256,10 @@ select:focus {
   margin-top: 12px;
 }
 
+.full + .full {
+  margin-top: 8px;
+}
+
 .icon-button {
   width: 40px;
   padding: 0;
@@ -299,6 +309,11 @@ select:focus {
 .chart {
   width: 100%;
   height: 320px;
+}
+
+.chart-hidden {
+  height: 0;
+  overflow: hidden;
 }
 
 .empty-state {
@@ -439,6 +454,23 @@ th {
   text-transform: uppercase;
 }
 
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-weight: inherit;
+  text-transform: inherit;
+}
+
+.sort-button svg {
+  color: #94a3b8;
+}
+
 .customers-table table {
   min-width: 940px;
 }
@@ -447,7 +479,8 @@ th {
   overflow: hidden;
 }
 
-.customer-toolbar {
+.customer-toolbar,
+.segment-toolbar {
   display: grid;
   grid-template-columns: minmax(240px, 1fr) auto;
   gap: 10px;
@@ -531,6 +564,7 @@ th {
   }
 
   .sidebar {
+    position: static;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -551,7 +585,8 @@ th {
   }
 
   .region-layout,
-  .customer-toolbar {
+  .customer-toolbar,
+  .segment-toolbar {
     grid-template-columns: 1fr;
   }
 

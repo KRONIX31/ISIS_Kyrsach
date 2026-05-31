@@ -13,13 +13,20 @@ const chartEl = ref<HTMLDivElement | null>(null);
 let chart: echarts.ECharts | null = null;
 
 const visibleItems = computed(() => {
-  if (props.type === 'line') return props.items;
+  if (props.type === 'line') {
+    return [...props.items].sort((a, b) => a.label.localeCompare(b.label));
+  }
   return [...props.items].sort((a, b) => b.count - a.count).slice(0, 12);
 });
 
 function renderChart() {
   if (!chartEl.value) return;
-  chart ??= echarts.init(chartEl.value);
+  chart = echarts.getInstanceByDom(chartEl.value) ?? echarts.init(chartEl.value);
+
+  if (!props.items.length) {
+    chart.clear();
+    return;
+  }
 
   const labels = visibleItems.value.map((item) => item.label);
   const counts = visibleItems.value.map((item) => item.count);
@@ -83,11 +90,14 @@ function renderChart() {
           }
         : {
             tooltip: { trigger: 'axis' },
-            grid: { left: 42, right: 20, bottom: 58, top: 18 },
+            grid: { left: 42, right: 20, bottom: 46, top: 18 },
             xAxis: {
               type: 'category',
               data: labels,
-              axisLabel: { interval: 0, rotate: labels.length > 6 ? 35 : 0, color: '#334155' }
+              axisLabel: {
+                hideOverlap: true,
+                color: '#334155'
+              }
             },
             yAxis: { type: 'value', splitLine: { lineStyle: { color: '#edf0f4' } } },
             series: [
@@ -109,6 +119,7 @@ function renderChart() {
 async function scheduleRender() {
   await nextTick();
   renderChart();
+  chart?.resize();
 }
 
 function resize() {
@@ -133,7 +144,7 @@ onBeforeUnmount(() => {
     <div class="panel-header">
       <h2>{{ title }}</h2>
     </div>
-    <div v-if="items.length" ref="chartEl" class="chart"></div>
+    <div ref="chartEl" class="chart" :class="{ 'chart-hidden': !items.length }"></div>
     <div v-else class="empty-state">Нет данных для отображения</div>
   </section>
 </template>

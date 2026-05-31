@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import {
+  ArrowUpDown,
   BarChart3,
   Database,
   FileUp,
@@ -28,6 +29,8 @@ import type {
   SegmentCriterion,
   SegmentResult
 } from './types';
+
+type CustomerSortKey = 'id' | 'age' | 'gender' | 'region' | 'registrationDate' | 'ordersCount' | 'averageCheck';
 
 const emptySummary: AnalyticsSummary = {
   totalCustomers: 0,
@@ -83,6 +86,11 @@ const fileInput = ref<HTMLInputElement | null>(null);
 const customerSearch = ref('');
 const currentPage = ref(1);
 const pageSize = ref(10);
+const sortKey = ref<CustomerSortKey>('id');
+const sortDirection = ref<'asc' | 'desc'>('asc');
+const segmentSearch = ref('');
+const segmentPage = ref(1);
+const segmentPageSize = ref(10);
 
 const criterionOptions: Array<{ value: SegmentCriterion; label: string }> = [
   { value: 'REGION', label: 'Регион' },
@@ -101,7 +109,7 @@ const genderLabels: Record<Gender, string> = {
 
 const statsRows = computed(() => Object.values(summary.value.numericStats));
 
-const filteredCustomers = computed(() => {
+const searchedCustomers = computed(() => {
   const query = customerSearch.value.trim().toLowerCase();
   if (!query) return customers.value;
   return customers.value.filter((customer) =>
@@ -119,19 +127,54 @@ const filteredCustomers = computed(() => {
   );
 });
 
-const totalPages = computed(() => Math.max(1, Math.ceil(filteredCustomers.value.length / pageSize.value)));
+const sortedCustomers = computed(() => {
+  return [...searchedCustomers.value].sort((left, right) => {
+    const leftValue = left[sortKey.value];
+    const rightValue = right[sortKey.value];
+    const direction = sortDirection.value === 'asc' ? 1 : -1;
+
+    if (typeof leftValue === 'number' && typeof rightValue === 'number') {
+      return (leftValue - rightValue) * direction;
+    }
+    return String(leftValue).localeCompare(String(rightValue), 'ru') * direction;
+  });
+});
+
+const totalPages = computed(() => Math.max(1, Math.ceil(sortedCustomers.value.length / pageSize.value)));
 
 const paginatedCustomers = computed(() => {
   if (currentPage.value > totalPages.value) currentPage.value = totalPages.value;
   const start = (currentPage.value - 1) * pageSize.value;
-  return filteredCustomers.value.slice(start, start + pageSize.value);
+  return sortedCustomers.value.slice(start, start + pageSize.value);
 });
 
 const visibleRange = computed(() => {
-  if (!filteredCustomers.value.length) return '0 из 0';
+  if (!sortedCustomers.value.length) return '0 из 0';
   const from = (currentPage.value - 1) * pageSize.value + 1;
-  const to = Math.min(currentPage.value * pageSize.value, filteredCustomers.value.length);
-  return `${from}-${to} из ${filteredCustomers.value.length}`;
+  const to = Math.min(currentPage.value * pageSize.value, sortedCustomers.value.length);
+  return `${from}-${to} из ${sortedCustomers.value.length}`;
+});
+
+const filteredSegments = computed(() => {
+  const source = segments.value?.segments ?? [];
+  const query = segmentSearch.value.trim().toLowerCase();
+  if (!query) return source;
+  return source.filter((segment) => segment.label.toLowerCase().includes(query));
+});
+
+const totalSegmentPages = computed(() => Math.max(1, Math.ceil(filteredSegments.value.length / segmentPageSize.value)));
+
+const paginatedSegments = computed(() => {
+  if (segmentPage.value > totalSegmentPages.value) segmentPage.value = totalSegmentPages.value;
+  const start = (segmentPage.value - 1) * segmentPageSize.value;
+  return filteredSegments.value.slice(start, start + segmentPageSize.value);
+});
+
+const segmentVisibleRange = computed(() => {
+  if (!filteredSegments.value.length) return '0 из 0';
+  const from = (segmentPage.value - 1) * segmentPageSize.value + 1;
+  const to = Math.min(segmentPage.value * segmentPageSize.value, filteredSegments.value.length);
+  return `${from}-${to} из ${filteredSegments.value.length}`;
 });
 
 function formatNumber(value: number, digits = 1) {
@@ -162,37 +205,56 @@ function normalizeFilters(): CustomerFilter {
   return { ...filters };
 }
 
-async function loadData() {
-  if (!isAuthenticated.value) return;
-  loading.value = true;
-  error.value = '';
-  try {
-    const activeFilters = normalizeFilters();
-    const [customerData, summaryData, segmentData] = await Promise.all([
-      api.customers(activeFilters),
-      api.summary(activeFilters),
-      api.segments(activeFilters, selectedCriterion.value)
-    ]);
-    customers.value = customerData;
-    summary.value = summaryData;
-    segments.value = segmentData;
-    currentPage.value = 1;
-  } catch (caught) {
-    error.value = caught instanceof Error ? caught.message : 'Не удалось загрузить данные';
-    if (error.value.includes('Unauthorized') || error.value.includes('401')) {
-      isAuthenticated.value = false;
-      clearApiCredentials();
-      error.value = 'Неверные учетные данные оператора';
-    }
-  } finally {
-    loading.value = false;
+async function fetchDashboardData() {
+  const activeFilters = normalizeFilters();
+  const [customerData, summaryData, segmentData] = await Promise.all([
+    api.customers(activeFilters),
+    api.summary(activeFilters),
+    api.segments(activeFilters, selectedCriterion.value)
+  ]);
+  customers.value = customerData;
+  summary.value = summaryData;
+  segments.value = segmentData;
+  currentPage.value = 1;
+  segmentPage.value = 1;
+}
+
+function handleRequestError(caught: unknown, fallback: string) {
+  error.value = caught instanceof Error ? caught.message : fallback;
+  if (error.value.includes('Unauthorized') || error.value.includes('401')) {
+    isAuthenticated.value = false;
+    clearApiCredentials();
+    error.value = 'Неверные учетные данные оператора';
   }
 }
 
 async function authenticate() {
   setApiCredentials(login.username, login.password);
-  isAuthenticated.value = true;
-  await loadData();
+  loading.value = true;
+  error.value = '';
+  try {
+    await fetchDashboardData();
+    isAuthenticated.value = true;
+  } catch (caught) {
+    clearApiCredentials();
+    isAuthenticated.value = false;
+    handleRequestError(caught, 'Не удалось выполнить вход');
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function loadData() {
+  if (!isAuthenticated.value) return;
+  loading.value = true;
+  error.value = '';
+  try {
+    await fetchDashboardData();
+  } catch (caught) {
+    handleRequestError(caught, 'Не удалось загрузить данные');
+  } finally {
+    loading.value = false;
+  }
 }
 
 function logout() {
@@ -282,6 +344,51 @@ function nextPage() {
 
 function previousPage() {
   currentPage.value = Math.max(currentPage.value - 1, 1);
+}
+
+function nextSegmentPage() {
+  segmentPage.value = Math.min(segmentPage.value + 1, totalSegmentPages.value);
+}
+
+function previousSegmentPage() {
+  segmentPage.value = Math.max(segmentPage.value - 1, 1);
+}
+
+function resetFilters() {
+  Object.assign(filters, {
+    gender: '',
+    region: '',
+    minAge: null,
+    maxAge: null,
+    registrationFrom: '',
+    registrationTo: '',
+    minOrders: null,
+    maxOrders: null,
+    minAverageCheck: null,
+    maxAverageCheck: null
+  });
+  loadData();
+}
+
+function sortBy(key: CustomerSortKey) {
+  if (sortKey.value === key) {
+    sortDirection.value = sortDirection.value === 'asc' ? 'desc' : 'asc';
+  } else {
+    sortKey.value = key;
+    sortDirection.value = 'asc';
+  }
+  currentPage.value = 1;
+}
+
+function sortLabel(key: CustomerSortKey) {
+  if (sortKey.value !== key) return '';
+  return sortDirection.value === 'asc' ? ' ↑' : ' ↓';
+}
+
+async function changeSegmentCriterion() {
+  segmentSearch.value = '';
+  segmentPage.value = 1;
+  await loadData();
 }
 
 onMounted(loadData);
@@ -407,6 +514,9 @@ onMounted(loadData);
           <button class="primary full" :disabled="loading" @click="loadData">
             <Filter :size="17" /> Применить
           </button>
+          <button class="secondary full" :disabled="loading" @click="resetFilters">
+            Сбросить фильтры
+          </button>
         </section>
 
         <section class="panel">
@@ -430,11 +540,25 @@ onMounted(loadData);
         <section class="panel">
           <div class="panel-header split">
             <h2>Сегментация</h2>
-            <select v-model="selectedCriterion" @change="loadData">
+            <select v-model="selectedCriterion" @change="changeSegmentCriterion">
               <option v-for="option in criterionOptions" :key="option.value" :value="option.value">
                 {{ option.label }}
               </option>
             </select>
+          </div>
+          <div class="segment-toolbar">
+            <label class="search-field">
+              <Search :size="17" />
+              <input v-model="segmentSearch" placeholder="Поиск по сегментам" @input="segmentPage = 1" />
+            </label>
+            <label class="page-size">
+              На странице
+              <select v-model.number="segmentPageSize">
+                <option :value="10">10</option>
+                <option :value="20">20</option>
+                <option :value="50">50</option>
+              </select>
+            </label>
           </div>
           <div class="table-wrap">
             <table>
@@ -449,7 +573,7 @@ onMounted(loadData);
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="segment in segments?.segments" :key="segment.label">
+                <tr v-for="segment in paginatedSegments" :key="segment.label">
                   <td>{{ segment.label }}</td>
                   <td>{{ segment.customersCount }}</td>
                   <td>{{ segment.percent }}%</td>
@@ -459,6 +583,13 @@ onMounted(loadData);
                 </tr>
               </tbody>
             </table>
+          </div>
+          <div class="pagination">
+            <span>{{ segmentVisibleRange }}</span>
+            <div>
+              <button class="secondary" :disabled="segmentPage === 1" @click="previousSegmentPage">Назад</button>
+              <button class="secondary" :disabled="segmentPage === totalSegmentPages" @click="nextSegmentPage">Вперед</button>
+            </div>
           </div>
         </section>
 
@@ -524,13 +655,41 @@ onMounted(loadData);
             <table>
               <thead>
                 <tr>
-                  <th>ID</th>
-                  <th>Возраст</th>
-                  <th>Пол</th>
-                  <th>Регион</th>
-                  <th>Регистрация</th>
-                  <th>Заказы</th>
-                  <th>Средний чек</th>
+                  <th>
+                    <button class="sort-button" @click="sortBy('id')">
+                      ID{{ sortLabel('id') }} <ArrowUpDown :size="13" />
+                    </button>
+                  </th>
+                  <th>
+                    <button class="sort-button" @click="sortBy('age')">
+                      Возраст{{ sortLabel('age') }} <ArrowUpDown :size="13" />
+                    </button>
+                  </th>
+                  <th>
+                    <button class="sort-button" @click="sortBy('gender')">
+                      Пол{{ sortLabel('gender') }} <ArrowUpDown :size="13" />
+                    </button>
+                  </th>
+                  <th>
+                    <button class="sort-button" @click="sortBy('region')">
+                      Регион{{ sortLabel('region') }} <ArrowUpDown :size="13" />
+                    </button>
+                  </th>
+                  <th>
+                    <button class="sort-button" @click="sortBy('registrationDate')">
+                      Регистрация{{ sortLabel('registrationDate') }} <ArrowUpDown :size="13" />
+                    </button>
+                  </th>
+                  <th>
+                    <button class="sort-button" @click="sortBy('ordersCount')">
+                      Заказы{{ sortLabel('ordersCount') }} <ArrowUpDown :size="13" />
+                    </button>
+                  </th>
+                  <th>
+                    <button class="sort-button" @click="sortBy('averageCheck')">
+                      Средний чек{{ sortLabel('averageCheck') }} <ArrowUpDown :size="13" />
+                    </button>
+                  </th>
                   <th></th>
                 </tr>
               </thead>
@@ -567,7 +726,7 @@ onMounted(loadData);
       </section>
     </section>
 
-    <div v-if="isCustomerModalOpen" class="modal-backdrop" @click.self="closeCustomerModal">
+    <div v-if="isCustomerModalOpen" class="modal-backdrop" @mousedown.self="closeCustomerModal">
       <section class="modal">
         <div class="panel-header split">
           <h2>{{ editingId ? 'Редактирование клиента' : 'Новый клиент' }}</h2>
