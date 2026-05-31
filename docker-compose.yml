@@ -1,0 +1,48 @@
+name: customer-analytics
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: customer-analytics-postgres
+    environment:
+      POSTGRES_DB: customer_analytics
+      POSTGRES_USER: customer_app
+      POSTGRES_PASSWORD: customer_app
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U customer_app -d customer_analytics"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+    container_name: customer-analytics-backend
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/customer_analytics
+      SPRING_DATASOURCE_USERNAME: customer_app
+      SPRING_DATASOURCE_PASSWORD: customer_app
+      APP_SECURITY_USERNAME: operator
+      APP_SECURITY_PASSWORD: operator123
+      APP_CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:8088
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: customer-analytics-frontend
+    ports:
+      - "8088:80"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
