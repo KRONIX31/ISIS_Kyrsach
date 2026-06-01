@@ -45,6 +45,12 @@ public class Customer {
     private BigDecimal averageCheck;
 
     @Column(nullable = false)
+    private LocalDate lastOrderDate;
+
+    @Column(nullable = false, precision = 10, scale = 2)
+    private BigDecimal monthlyOrdersStdDev;
+
+    @Column(nullable = false)
     private LocalDateTime createdAt;
 
     @Column(nullable = false)

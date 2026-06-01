@@ -8,6 +8,8 @@ export interface Customer {
   registrationDate: string;
   ordersCount: number;
   averageCheck: number;
+  lastOrderDate: string;
+  monthlyOrdersStdDev: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -19,6 +21,8 @@ export interface CustomerPayload {
   registrationDate: string;
   ordersCount: number;
   averageCheck: number;
+  lastOrderDate: string;
+  monthlyOrdersStdDev: number;
 }
 
 export interface CustomerFilter {
@@ -84,6 +88,35 @@ export interface SegmentResult {
   criterion: SegmentCriterion;
   totalCustomers: number;
   segments: SegmentItem[];
+}
+
+export type AnalysisType = 'ABC' | 'XYZ' | 'RFM' | 'ABC_XYZ';
+
+export interface AnalysisSegment {
+  label: string;
+  description: string;
+  customersCount: number;
+  percent: number;
+  revenue: number;
+  revenuePercent: number;
+}
+
+export interface AnalysisMatrixCell {
+  abcGroup: string;
+  xyzGroup: string;
+  label: string;
+  customersCount: number;
+  percent: number;
+  revenue: number;
+  revenuePercent: number;
+}
+
+export interface CustomerAnalysisResult {
+  type: AnalysisType;
+  totalCustomers: number;
+  totalRevenue: number;
+  segments: AnalysisSegment[];
+  matrix: AnalysisMatrixCell[];
 }
 
 export interface ImportResult {

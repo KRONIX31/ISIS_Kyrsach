@@ -1,6 +1,8 @@
 import type {
   AnalyticsSummary,
+  AnalysisType,
   Customer,
+  CustomerAnalysisResult,
   CustomerFilter,
   CustomerPayload,
   ImportResult,
@@ -88,5 +90,10 @@ export const api = {
     const params = queryParams(filter);
     params.append('criterion', criterion);
     return request(`/segments?${params.toString()}`);
+  },
+  customerAnalysis(filter: CustomerFilter, type: AnalysisType): Promise<CustomerAnalysisResult> {
+    const params = queryParams(filter);
+    params.append('type', type);
+    return request(`/customer-analysis?${params.toString()}`);
   }
 };

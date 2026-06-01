@@ -19,6 +19,8 @@ public class CustomerResponse {
     private LocalDate registrationDate;
     private Integer ordersCount;
     private BigDecimal averageCheck;
+    private LocalDate lastOrderDate;
+    private BigDecimal monthlyOrdersStdDev;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

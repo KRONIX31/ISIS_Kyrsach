@@ -2,7 +2,10 @@ package ru.isis.customeranalytics.service;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
+import java.io.BufferedInputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.Reader;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -35,7 +38,7 @@ public class CsvImportService {
         List<Customer> validCustomers = new ArrayList<>();
 
         try (
-            InputStreamReader reader = new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8);
+            Reader reader = utf8ReaderWithoutBom(file);
             CSVParser parser = CSVFormat.DEFAULT.builder()
                 .setHeader()
                 .setSkipHeaderRecord(true)
@@ -51,7 +54,9 @@ public class CsvImportService {
                         require(record, "region"),
                         LocalDate.parse(require(record, "registrationDate")),
                         parseInteger(record, "ordersCount"),
-                        parseDecimal(record, "averageCheck")
+                        parseDecimal(record, "averageCheck"),
+                        parseOptionalDate(record, "lastOrderDate", LocalDate.parse(require(record, "registrationDate"))),
+                        parseOptionalDecimal(record, "monthlyOrdersStdDev", BigDecimal.ZERO)
                     );
                     List<String> rowErrors = validate(request);
                     if (rowErrors.isEmpty()) {
@@ -69,6 +74,20 @@ public class CsvImportService {
 
         repository.saveAll(validCustomers);
         return new ImportResult(validCustomers.size(), errors.size(), errors.stream().limit(100).toList());
+    }
+
+    private Reader utf8ReaderWithoutBom(MultipartFile file) throws IOException {
+        BufferedInputStream inputStream = new BufferedInputStream(file.getInputStream());
+        inputStream.mark(3);
+        byte[] bom = inputStream.readNBytes(3);
+        boolean hasUtf8Bom = bom.length == 3
+            && (bom[0] & 0xFF) == 0xEF
+            && (bom[1] & 0xFF) == 0xBB
+            && (bom[2] & 0xFF) == 0xBF;
+        if (!hasUtf8Bom) {
+            inputStream.reset();
+        }
+        return new InputStreamReader(inputStream, StandardCharsets.UTF_8);
     }
 
     private List<String> validate(CustomerRequest request) {
@@ -92,6 +111,20 @@ public class CsvImportService {
 
     private BigDecimal parseDecimal(CSVRecord record, String header) {
         return new BigDecimal(require(record, header).replace(',', '.'));
+    }
+
+    private LocalDate parseOptionalDate(CSVRecord record, String header, LocalDate fallback) {
+        if (!record.isMapped(header) || record.get(header) == null || record.get(header).isBlank()) {
+            return fallback;
+        }
+        return LocalDate.parse(record.get(header).trim());
+    }
+
+    private BigDecimal parseOptionalDecimal(CSVRecord record, String header, BigDecimal fallback) {
+        if (!record.isMapped(header) || record.get(header) == null || record.get(header).isBlank()) {
+            return fallback;
+        }
+        return new BigDecimal(record.get(header).trim().replace(',', '.'));
     }
 
     private Gender parseGender(CSVRecord record, String header) {

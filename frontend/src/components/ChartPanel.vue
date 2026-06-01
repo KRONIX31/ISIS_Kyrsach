@@ -95,6 +95,7 @@ function renderChart() {
               type: 'category',
               data: labels,
               axisLabel: {
+                interval: 'auto',
                 hideOverlap: true,
                 color: '#334155'
               }

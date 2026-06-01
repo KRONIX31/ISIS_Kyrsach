@@ -22,6 +22,8 @@ public class CustomerMapper {
         customer.setRegistrationDate(request.getRegistrationDate());
         customer.setOrdersCount(request.getOrdersCount());
         customer.setAverageCheck(request.getAverageCheck());
+        customer.setLastOrderDate(request.getLastOrderDate());
+        customer.setMonthlyOrdersStdDev(request.getMonthlyOrdersStdDev());
     }
 
     public CustomerResponse toResponse(Customer customer) {
@@ -33,6 +35,8 @@ public class CustomerMapper {
             customer.getRegistrationDate(),
             customer.getOrdersCount(),
             customer.getAverageCheck(),
+            customer.getLastOrderDate(),
+            customer.getMonthlyOrdersStdDev(),
             customer.getCreatedAt(),
             customer.getUpdatedAt()
         );

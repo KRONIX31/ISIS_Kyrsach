@@ -37,4 +37,11 @@ public class CustomerRequest {
     @NotNull
     @DecimalMin("0.0")
     private BigDecimal averageCheck;
+
+    @NotNull
+    private LocalDate lastOrderDate;
+
+    @NotNull
+    @DecimalMin("0.0")
+    private BigDecimal monthlyOrdersStdDev;
 }

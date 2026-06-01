@@ -22,7 +22,9 @@ import ChartPanel from './components/ChartPanel.vue';
 import RegionMap from './components/RegionMap.vue';
 import type {
   AnalyticsSummary,
+  AnalysisType,
   Customer,
+  CustomerAnalysisResult,
   CustomerFilter,
   CustomerPayload,
   Gender,
@@ -30,7 +32,16 @@ import type {
   SegmentResult
 } from './types';
 
-type CustomerSortKey = 'id' | 'age' | 'gender' | 'region' | 'registrationDate' | 'ordersCount' | 'averageCheck';
+type CustomerSortKey =
+  | 'id'
+  | 'age'
+  | 'gender'
+  | 'region'
+  | 'registrationDate'
+  | 'ordersCount'
+  | 'averageCheck'
+  | 'lastOrderDate'
+  | 'monthlyOrdersStdDev';
 
 const emptySummary: AnalyticsSummary = {
   totalCustomers: 0,
@@ -64,7 +75,9 @@ const form = reactive<CustomerPayload>({
   region: 'Москва',
   registrationDate: new Date().toISOString().slice(0, 10),
   ordersCount: 1,
-  averageCheck: 2500
+  averageCheck: 2500,
+  lastOrderDate: new Date().toISOString().slice(0, 10),
+  monthlyOrdersStdDev: 0.2
 });
 
 const login = reactive({
@@ -75,7 +88,9 @@ const login = reactive({
 const customers = ref<Customer[]>([]);
 const summary = ref<AnalyticsSummary>(emptySummary);
 const segments = ref<SegmentResult | null>(null);
+const customerAnalysis = ref<CustomerAnalysisResult | null>(null);
 const selectedCriterion = ref<SegmentCriterion>('REGION');
+const selectedAnalysisType = ref<AnalysisType>('ABC');
 const loading = ref(false);
 const error = ref('');
 const info = ref('');
@@ -101,6 +116,13 @@ const criterionOptions: Array<{ value: SegmentCriterion; label: string }> = [
   { value: 'AVERAGE_CHECK', label: 'Средний чек' }
 ];
 
+const analysisOptions: Array<{ value: AnalysisType; label: string }> = [
+  { value: 'ABC', label: 'ABC' },
+  { value: 'XYZ', label: 'XYZ' },
+  { value: 'RFM', label: 'RFM' },
+  { value: 'ABC_XYZ', label: 'ABC + XYZ' }
+];
+
 const genderLabels: Record<Gender, string> = {
   MALE: 'Мужчины',
   FEMALE: 'Женщины',
@@ -119,7 +141,9 @@ const searchedCustomers = computed(() => {
       customer.region,
       customer.registrationDate,
       customer.ordersCount,
-      customer.averageCheck
+      customer.averageCheck,
+      customer.lastOrderDate,
+      customer.monthlyOrdersStdDev
     ]
       .join(' ')
       .toLowerCase()
@@ -177,6 +201,22 @@ const segmentVisibleRange = computed(() => {
   return `${from}-${to} из ${filteredSegments.value.length}`;
 });
 
+const analysisChartItems = computed(() =>
+  (customerAnalysis.value?.segments ?? []).map((segment) => ({
+    label: segment.label,
+    count: segment.customersCount,
+    percent: segment.percent
+  }))
+);
+
+const abcXyzRows = computed(() => {
+  const cells = customerAnalysis.value?.matrix ?? [];
+  return ['A', 'B', 'C'].map((abc) => ({
+    abc,
+    cells: ['X', 'Y', 'Z'].map((xyz) => cells.find((cell) => cell.abcGroup === abc && cell.xyzGroup === xyz))
+  }));
+});
+
 function formatNumber(value: number, digits = 1) {
   return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: digits }).format(value || 0);
 }
@@ -197,7 +237,9 @@ function resetForm() {
     region: 'Москва',
     registrationDate: new Date().toISOString().slice(0, 10),
     ordersCount: 1,
-    averageCheck: 2500
+    averageCheck: 2500,
+    lastOrderDate: new Date().toISOString().slice(0, 10),
+    monthlyOrdersStdDev: 0.2
   });
 }
 
@@ -207,14 +249,16 @@ function normalizeFilters(): CustomerFilter {
 
 async function fetchDashboardData() {
   const activeFilters = normalizeFilters();
-  const [customerData, summaryData, segmentData] = await Promise.all([
+  const [customerData, summaryData, segmentData, analysisData] = await Promise.all([
     api.customers(activeFilters),
     api.summary(activeFilters),
-    api.segments(activeFilters, selectedCriterion.value)
+    api.segments(activeFilters, selectedCriterion.value),
+    api.customerAnalysis(activeFilters, selectedAnalysisType.value)
   ]);
   customers.value = customerData;
   summary.value = summaryData;
   segments.value = segmentData;
+  customerAnalysis.value = analysisData;
   currentPage.value = 1;
   segmentPage.value = 1;
 }
@@ -263,6 +307,7 @@ function logout() {
   customers.value = [];
   summary.value = emptySummary;
   segments.value = null;
+  customerAnalysis.value = null;
   info.value = '';
   error.value = '';
 }
@@ -280,7 +325,9 @@ function editCustomer(customer: Customer) {
     region: customer.region,
     registrationDate: customer.registrationDate,
     ordersCount: customer.ordersCount,
-    averageCheck: Number(customer.averageCheck)
+    averageCheck: Number(customer.averageCheck),
+    lastOrderDate: customer.lastOrderDate,
+    monthlyOrdersStdDev: Number(customer.monthlyOrdersStdDev)
   });
   isCustomerModalOpen.value = true;
 }
@@ -327,6 +374,7 @@ async function importFile() {
   info.value = '';
   try {
     const result = await api.importCustomers(file);
+    console.log('Import result:', result);
     info.value = `Импортировано: ${result.imported}. Ошибок: ${result.failed}.`;
     if (result.errors.length) {
       error.value = result.errors.join('\n');
@@ -388,6 +436,10 @@ function sortLabel(key: CustomerSortKey) {
 async function changeSegmentCriterion() {
   segmentSearch.value = '';
   segmentPage.value = 1;
+  await loadData();
+}
+
+async function changeAnalysisType() {
   await loadData();
 }
 
@@ -536,6 +588,63 @@ onMounted(loadData);
         </div>
 
         <RegionMap :regions="summary.regionDistribution" />
+
+        <section class="analysis-grid">
+          <section class="panel">
+            <div class="panel-header split">
+              <h2>ABC / XYZ / RFM анализ</h2>
+              <select v-model="selectedAnalysisType" @change="changeAnalysisType">
+                <option v-for="option in analysisOptions" :key="option.value" :value="option.value">
+                  {{ option.label }}
+                </option>
+              </select>
+            </div>
+            <div class="analysis-summary">
+              <div>
+                <span>Клиентов</span>
+                <strong>{{ customerAnalysis?.totalCustomers ?? 0 }}</strong>
+              </div>
+              <div>
+                <span>Выручка сегментов</span>
+                <strong>{{ money(Number(customerAnalysis?.totalRevenue ?? 0)) }}</strong>
+              </div>
+            </div>
+            <div class="analysis-segments">
+              <article v-for="segment in customerAnalysis?.segments" :key="segment.label" class="analysis-segment">
+                <strong>{{ segment.label }}</strong>
+                <span>{{ segment.customersCount }} клиентов · {{ segment.percent }}%</span>
+                <small>{{ segment.description }}</small>
+                <div class="region-bar">
+                  <div :style="{ width: `${Math.max(4, segment.revenuePercent)}%` }"></div>
+                </div>
+                <em>{{ money(Number(segment.revenue)) }} · {{ segment.revenuePercent }}% выручки</em>
+              </article>
+            </div>
+          </section>
+
+          <ChartPanel title="Распределение по выбранному анализу" type="bar" :items="analysisChartItems" />
+        </section>
+
+        <section v-if="selectedAnalysisType === 'ABC_XYZ'" class="panel">
+          <div class="panel-header split">
+            <h2>Матрица ABC / XYZ</h2>
+          </div>
+          <div class="abcxyz-matrix">
+            <div class="matrix-corner"></div>
+            <div class="matrix-head">X стабильные</div>
+            <div class="matrix-head">Y средняя стабильность</div>
+            <div class="matrix-head">Z нестабильные</div>
+            <template v-for="row in abcXyzRows" :key="row.abc">
+              <div class="matrix-head row-head">{{ row.abc }}</div>
+              <article v-for="cell in row.cells" :key="cell?.label" class="matrix-cell">
+                <strong>{{ cell?.label }}</strong>
+                <span>{{ cell?.customersCount ?? 0 }} клиентов</span>
+                <small>{{ cell?.percent ?? 0 }}% базы</small>
+                <em>{{ money(Number(cell?.revenue ?? 0)) }}</em>
+              </article>
+            </template>
+          </div>
+        </section>
 
         <section class="panel">
           <div class="panel-header split">
@@ -690,6 +799,16 @@ onMounted(loadData);
                       Средний чек{{ sortLabel('averageCheck') }} <ArrowUpDown :size="13" />
                     </button>
                   </th>
+                  <th>
+                    <button class="sort-button" @click="sortBy('lastOrderDate')">
+                      Последний заказ{{ sortLabel('lastOrderDate') }} <ArrowUpDown :size="13" />
+                    </button>
+                  </th>
+                  <th>
+                    <button class="sort-button" @click="sortBy('monthlyOrdersStdDev')">
+                      StdDev{{ sortLabel('monthlyOrdersStdDev') }} <ArrowUpDown :size="13" />
+                    </button>
+                  </th>
                   <th></th>
                 </tr>
               </thead>
@@ -702,6 +821,8 @@ onMounted(loadData);
                   <td>{{ customer.registrationDate }}</td>
                   <td>{{ customer.ordersCount }}</td>
                   <td>{{ money(Number(customer.averageCheck)) }}</td>
+                  <td>{{ customer.lastOrderDate }}</td>
+                  <td>{{ formatNumber(Number(customer.monthlyOrdersStdDev), 2) }}</td>
                   <td class="row-actions">
                     <button class="icon-button" title="Редактировать" @click="editCustomer(customer)">
                       <Pencil :size="15" />
@@ -762,6 +883,14 @@ onMounted(loadData);
           <label class="wide">
             Средний чек
             <input v-model.number="form.averageCheck" type="number" min="0" step="0.01" required />
+          </label>
+          <label>
+            Дата последнего заказа
+            <input v-model="form.lastOrderDate" type="date" required />
+          </label>
+          <label>
+            StdDev заказов в месяц
+            <input v-model.number="form.monthlyOrdersStdDev" type="number" min="0" step="0.01" required />
           </label>
           <div class="modal-actions">
             <button class="secondary" type="button" @click="closeCustomerModal">Отмена</button>
