@@ -1,10 +1,6 @@
 package ru.isis.customeranalytics.dto;
 
-import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import lombok.AllArgsConstructor;
@@ -28,6 +24,7 @@ public class CustomerRequest {
     private String region;
 
     @NotNull
+    @PastOrPresent
     private LocalDate registrationDate;
 
     @NotNull
@@ -39,9 +36,16 @@ public class CustomerRequest {
     private BigDecimal averageCheck;
 
     @NotNull
+    @PastOrPresent()
     private LocalDate lastOrderDate;
 
     @NotNull
     @DecimalMin("0.0")
     private BigDecimal monthlyOrdersStdDev;
+
+    @AssertTrue(message = "Дата последнего заказа не может быть раньше даты регистрации")
+    public boolean isLastOrderDateValid() {
+        if (lastOrderDate == null || registrationDate == null) return true;
+        return !lastOrderDate.isBefore(registrationDate);
+    }
 }
